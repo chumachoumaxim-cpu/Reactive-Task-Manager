@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <springProperty scope="context" name="appName"   source="spring.application.name" defaultValue="app"/>
+    <springProperty scope="context" name="appVersion" source="info.application.version"  defaultValue="unknown"/>
+
+    <!-- Human-readable console output for local development -->
+    <appender name="CONSOLE_PLAIN" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%cyan(${appName})] [%yellow(%X{traceId:-no-trace})] [%magenta(%thread)] %logger{36} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- Structured JSON output for production (ELK / Datadog / Grafana Loki) -->
+    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeCallerData>false</includeCallerData>
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+            <includeMdcKeyName>method</includeMdcKeyName>
+            <includeMdcKeyName>path</includeMdcKeyName>
+            <includeMdcKeyName>status</includeMdcKeyName>
+            <includeMdcKeyName>durationMs</includeMdcKeyName>
+            <customFields>{"app":"${appName}","version":"${appVersion}"}</customFields>
+            <fieldNames>
+                <timestamp>timestamp</timestamp>
+                <message>message</message>
+                <logger>logger</logger>
+                <thread>thread</thread>
+                <levelValue>[ignore]</levelValue>
+            </fieldNames>
+        </encoder>
+    </appender>
+
+    <!-- Rolling file appender — keeps 30 days / 1GB total -->
+    <appender name="FILE_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/${appName}.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>logs/${appName}-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeCallerData>false</includeCallerData>
+            <customFields>{"app":"${appName}","version":"${appVersion}"}</customFields>
+        </encoder>
+    </appender>
+
+    <!-- Async wrapper to avoid blocking on I/O -->
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="FILE_JSON"/>
+        <queueSize>512</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+
+    <logger name="org.springframework.web"                    level="WARN"/>
+    <logger name="org.springframework.security"               level="WARN"/>
+    <logger name="org.springframework.jdbc"                   level="WARN"/>
+    <logger name="org.flywaydb"                               level="WARN"/>
+    <logger name="com.zaxxer.hikari"                          level="WARN"/>
+    <logger name="reactor.netty"                              level="WARN"/>
+    <logger name="io.netty"                                   level="WARN"/>
+
+    <!-- local: coloured plain text, no file -->
+    <springProfile name="local">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_PLAIN"/>
+        </root>
+        <logger name="org.chumachou.taskmanager" level="DEBUG"/>
+        <logger name="org.springframework.jdbc"  level="DEBUG"/>
+    </springProfile>
+
+    <!-- test: minimal output, no file -->
+    <springProfile name="test">
+        <root level="WARN">
+            <appender-ref ref="CONSOLE_PLAIN"/>
+        </root>
+        <logger name="org.chumachou.taskmanager" level="INFO"/>
+    </springProfile>
+
+    <!-- default (prod / staging): JSON to console + rolling file -->
+    <springProfile name="!local &amp; !test">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_JSON"/>
+            <appender-ref ref="ASYNC_FILE"/>
+        </root>
+        <logger name="org.chumachou.taskmanager" level="INFO"/>
+    </springProfile>
+
+</configuration>

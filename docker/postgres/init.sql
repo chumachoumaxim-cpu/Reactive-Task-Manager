@@ -1,0 +1,8 @@
+-- PostgreSQL initialisation script.
+-- Runs once on first container start, before the application connects.
+--
+-- The main user (POSTGRES_USER) and database (POSTGRES_DB) are created
+-- automatically by the official postgres image via environment variables.
+-- Flyway runs migrations under the same user, so no extra setup is needed.
+--
+-- Add custom roles, extensions or additional databases here if required.
